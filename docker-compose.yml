@@ -1,0 +1,71 @@
+# Laboratori: tres "màquines" (nodes de Swarm) simulades amb Docker-in-Docker
+# i un registre d'imatges local que comparteixen tots els nodes.
+services:
+  registry:
+    image: registry:2
+    container_name: registry
+    ports:
+      - "5000:5000"
+    networks:
+      - lab
+
+  node1:
+    image: docker:dind
+    container_name: node1
+    hostname: node1
+    privileged: true
+    # Els nodes poden descarregar imatges del registre local sense TLS
+    command: ["--insecure-registry=registry:5000"]
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    ports:
+      - "8443:8443"   # HTTPS del servei
+      - "8404:8404"   # estadístiques de HAProxy
+      - "8080:8080"   # redirecció HTTP -> HTTPS
+    volumes:
+      - node1-data:/var/lib/docker
+    networks:
+      - lab
+
+  node2:
+    image: docker:dind
+    container_name: node2
+    hostname: node2
+    privileged: true
+    command: ["--insecure-registry=registry:5000"]
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    ports:
+      - "8444:8443"
+      - "8405:8404"
+      - "8081:8080"
+    volumes:
+      - node2-data:/var/lib/docker
+    networks:
+      - lab
+
+  node3:
+    image: docker:dind
+    container_name: node3
+    hostname: node3
+    privileged: true
+    command: ["--insecure-registry=registry:5000"]
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    ports:
+      - "8445:8443"
+      - "8406:8404"
+      - "8082:8080"
+    volumes:
+      - node3-data:/var/lib/docker
+    networks:
+      - lab
+
+volumes:
+  node1-data:
+  node2-data:
+  node3-data:
+
+networks:
+  lab:
+    driver: bridge

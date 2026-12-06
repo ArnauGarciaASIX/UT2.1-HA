@@ -1,0 +1,63 @@
+# Pila de Docker Swarm. Cal desplegar-la amb el nom "ha":
+#   docker stack deploy -c docker-stack.yml ha
+# (el nom del servei web serà "ha_web", que és el que descobreix HAProxy)
+services:
+  web:
+    image: registry:5000/ha-web:1.0
+    environment:
+      # Plantilles de Swarm: cada rèplica rep el seu node i el seu número
+      NODE_NAME: "{{.Node.Hostname}}"
+      TASK_SLOT: "{{.Task.Slot}}"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+    deploy:
+      replicas: 3
+      update_config:
+        parallelism: 1
+        delay: 5s
+      restart_policy:
+        condition: on-failure
+    networks:
+      - backend
+
+  haproxy:
+    image: registry:5000/ha-haproxy:1.0
+    ports:
+      - target: 8443
+        published: 8443
+        protocol: tcp
+        mode: ingress
+      - target: 8404
+        published: 8404
+        protocol: tcp
+        mode: ingress
+      - target: 8080
+        published: 8080
+        protocol: tcp
+        mode: ingress
+    secrets:
+      - source: haproxy_pem
+        target: haproxy.pem
+    deploy:
+      # Dues rèpliques de HAProxy, cadascuna en un node diferent
+      replicas: 2
+      placement:
+        max_replicas_per_node: 1
+      update_config:
+        parallelism: 1
+        delay: 5s
+      restart_policy:
+        condition: on-failure
+    networks:
+      - backend
+
+networks:
+  backend:
+    driver: overlay
+
+secrets:
+  haproxy_pem:
+    external: true
